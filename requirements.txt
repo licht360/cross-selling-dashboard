@@ -3,3 +3,4 @@ openpyxl==3.1.5
 beautifulsoup4==4.12.3
 requests==2.32.3
 anthropic==0.49.0
+psycopg2-binary==2.9.10

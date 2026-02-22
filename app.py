@@ -160,7 +160,7 @@ def klant_detail(klant_id):
                 request.form.get('contact_notitie', '')
             ))
             conn.execute("""
-                UPDATE klanten SET datum_laatst_benaderd = DATE('now'), datum_gewijzigd = CURRENT_TIMESTAMP
+                UPDATE klanten SET datum_laatst_benaderd = CURRENT_DATE, datum_gewijzigd = CURRENT_TIMESTAMP
                 WHERE id = ?
             """, (klant_id,))
             conn.commit()
@@ -171,13 +171,11 @@ def klant_detail(klant_id):
             conn.execute("DELETE FROM klant_categorie_extra WHERE klant_id = ?", (klant_id,))
             extra_cat_ids = request.form.getlist('extra_categories')
             for cat_id in extra_cat_ids:
-                try:
-                    conn.execute(
-                        "INSERT INTO klant_categorie_extra (klant_id, categorie_id) VALUES (?, ?)",
-                        (klant_id, int(cat_id))
-                    )
-                except Exception:
-                    pass
+                conn.execute(
+                    """INSERT INTO klant_categorie_extra (klant_id, categorie_id) VALUES (?, ?)
+                       ON CONFLICT(klant_id, categorie_id) DO NOTHING""",
+                    (klant_id, int(cat_id))
+                )
             conn.commit()
             flash('Extra productcategorieën opgeslagen.', 'success')
 
@@ -271,9 +269,9 @@ def klant_nieuw():
         sectoren_str = format_sectoren(selected_sectors)
 
         conn = get_db()
-        conn.execute("""
+        result = conn.execute("""
             INSERT INTO klanten (klantnaam, omzet, sectoren, huidige_producten, status, notities, website_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
         """, (
             request.form['klantnaam'],
             float(request.form.get('omzet', 0) or 0),
@@ -283,8 +281,8 @@ def klant_nieuw():
             request.form.get('notities', ''),
             request.form.get('website_url', '')
         ))
+        klant_id = result.fetchone()[0]
         conn.commit()
-        klant_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.close()
         flash('Klant succesvol toegevoegd.', 'success')
         return redirect(url_for('klant_detail', klant_id=klant_id))
@@ -608,8 +606,8 @@ def add_sector():
 
     conn = get_db()
     try:
-        cursor = conn.execute("INSERT INTO sectoren (naam) VALUES (?)", (naam,))
-        sector_id = cursor.lastrowid
+        result = conn.execute("INSERT INTO sectoren (naam) VALUES (?) RETURNING id", (naam,))
+        sector_id = result.fetchone()[0]
         # Create empty scripts
         conn.execute("INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'telefoon', '')", (sector_id,))
         conn.execute("INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'mail', '')", (sector_id,))

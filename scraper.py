@@ -110,16 +110,14 @@ def save_categories(categories):
         if not sector_row:
             continue
         for cat_name in cat_names:
-            cursor.execute("SELECT id FROM productcategorieen WHERE naam LIKE ?", (f'%{cat_name}%',))
+            cursor.execute("SELECT id FROM productcategorieen WHERE LOWER(naam) LIKE LOWER(?)", (f'%{cat_name}%',))
             cat_row = cursor.fetchone()
             if cat_row:
-                try:
-                    cursor.execute(
-                        "INSERT INTO sector_categorie_matching (sector_id, categorie_id) VALUES (?, ?)",
-                        (sector_row['id'], cat_row['id'])
-                    )
-                except Exception:
-                    pass
+                cursor.execute(
+                    """INSERT INTO sector_categorie_matching (sector_id, categorie_id) VALUES (?, ?)
+                       ON CONFLICT(sector_id, categorie_id) DO NOTHING""",
+                    (sector_row['id'], cat_row['id'])
+                )
 
     conn.commit()
     conn.close()

@@ -1,6 +1,18 @@
-import sqlite3
 import os
+import sqlite3
 from datetime import datetime
+
+# --- Database configuration ---
+# If DATABASE_URL is set (e.g. on Vercel), use PostgreSQL; otherwise SQLite.
+DATABASE_URL = os.environ.get('DATABASE_URL', '')
+USE_POSTGRES = bool(DATABASE_URL)
+
+if USE_POSTGRES:
+    # Fix Neon/Vercel postgres:// vs postgresql:// prefix
+    if DATABASE_URL.startswith('postgres://'):
+        DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
+    import psycopg2
+    import psycopg2.extras
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'crossselling.db')
 
@@ -34,14 +46,154 @@ SECTOR_HOOKS = {
 }
 
 
+# ============================================================
+#  PostgreSQL wrapper classes — make psycopg2 behave like sqlite3
+# ============================================================
+
+class _PgCursorWrapper:
+    """Wraps a psycopg2 DictCursor so that code written for sqlite3 works unchanged."""
+
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def execute(self, query, params=None):
+        query = query.replace('?', '%s')
+        self._cursor.execute(query, params or ())
+        return self
+
+    def executescript(self, script):
+        """PostgreSQL has no executescript — run each statement individually."""
+        for stmt in script.split(';'):
+            stmt = stmt.strip()
+            if stmt:
+                self._cursor.execute(stmt)
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    @property
+    def lastrowid(self):
+        return getattr(self._cursor, 'lastrowid', None)
+
+
+class _PgConnectionWrapper:
+    """Wraps a psycopg2 connection so that code written for sqlite3 works unchanged."""
+
+    def __init__(self, dsn):
+        self._conn = psycopg2.connect(dsn)
+
+    def execute(self, query, params=None):
+        query = query.replace('?', '%s')
+        cursor = self._conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        cursor.execute(query, params or ())
+        return cursor
+
+    def cursor(self):
+        return _PgCursorWrapper(
+            self._conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+        )
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
+# ============================================================
+#  Public helpers
+# ============================================================
+
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    if USE_POSTGRES:
+        return _PgConnectionWrapper(DATABASE_URL)
+    else:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
 
 
 def init_db():
+    if USE_POSTGRES:
+        _init_postgres()
+    else:
+        _init_sqlite()
+
+
+def _init_postgres():
+    """Create all tables using PostgreSQL syntax (SERIAL, TIMESTAMP, etc.)."""
+    conn = get_db()
+    tables = [
+        '''CREATE TABLE IF NOT EXISTS klanten (
+            id SERIAL PRIMARY KEY,
+            klantnaam TEXT NOT NULL,
+            omzet REAL DEFAULT 0,
+            sectoren TEXT DEFAULT '',
+            huidige_producten TEXT DEFAULT '',
+            crosssell_resultaat TEXT DEFAULT '',
+            status TEXT DEFAULT 'niet_benaderd',
+            notities TEXT DEFAULT '',
+            website_url TEXT DEFAULT '',
+            profiel TEXT DEFAULT '',
+            profiel_datum TIMESTAMP,
+            datum_laatst_benaderd DATE,
+            datum_aangemaakt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            datum_gewijzigd TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''',
+        '''CREATE TABLE IF NOT EXISTS instellingen (
+            sleutel TEXT PRIMARY KEY,
+            waarde TEXT DEFAULT ''
+        )''',
+        '''CREATE TABLE IF NOT EXISTS contactmomenten (
+            id SERIAL PRIMARY KEY,
+            klant_id INTEGER NOT NULL REFERENCES klanten(id) ON DELETE CASCADE,
+            datum TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            type TEXT NOT NULL,
+            notitie TEXT DEFAULT ''
+        )''',
+        '''CREATE TABLE IF NOT EXISTS productcategorieen (
+            id SERIAL PRIMARY KEY,
+            naam TEXT NOT NULL,
+            url TEXT DEFAULT '',
+            aantal_producten INTEGER,
+            datum_opgehaald TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )''',
+        '''CREATE TABLE IF NOT EXISTS sectoren (
+            id SERIAL PRIMARY KEY,
+            naam TEXT NOT NULL UNIQUE
+        )''',
+        '''CREATE TABLE IF NOT EXISTS sector_categorie_matching (
+            id SERIAL PRIMARY KEY,
+            sector_id INTEGER NOT NULL REFERENCES sectoren(id) ON DELETE CASCADE,
+            categorie_id INTEGER NOT NULL REFERENCES productcategorieen(id) ON DELETE CASCADE,
+            UNIQUE(sector_id, categorie_id)
+        )''',
+        '''CREATE TABLE IF NOT EXISTS scripts (
+            id SERIAL PRIMARY KEY,
+            sector_id INTEGER NOT NULL REFERENCES sectoren(id) ON DELETE CASCADE,
+            type TEXT NOT NULL,
+            tekst TEXT DEFAULT '',
+            UNIQUE(sector_id, type)
+        )''',
+        '''CREATE TABLE IF NOT EXISTS klant_categorie_extra (
+            id SERIAL PRIMARY KEY,
+            klant_id INTEGER NOT NULL REFERENCES klanten(id) ON DELETE CASCADE,
+            categorie_id INTEGER NOT NULL REFERENCES productcategorieen(id) ON DELETE CASCADE,
+            UNIQUE(klant_id, categorie_id)
+        )''',
+    ]
+    for sql in tables:
+        conn.execute(sql)
+    conn.commit()
+    conn.close()
+
+
+def _init_sqlite():
+    """Create all tables using SQLite syntax + run migrations for old schemas."""
     conn = get_db()
     cursor = conn.cursor()
 
@@ -118,10 +270,11 @@ def init_db():
         );
     ''')
 
+    # --- Migrations for older SQLite schemas ---
+
     # Migration: handle old schema with single 'sector' column
     try:
         cursor.execute("SELECT sector FROM klanten LIMIT 1")
-        # Old column exists — rename it to 'sectoren'
         cursor.execute("ALTER TABLE klanten RENAME COLUMN sector TO sectoren")
     except Exception:
         pass
@@ -198,16 +351,18 @@ def seed_matching():
         sector_id = sector_row['id']
 
         for cat_name in category_names:
-            cursor.execute("SELECT id FROM productcategorieen WHERE naam LIKE ?", (f'%{cat_name}%',))
+            cursor.execute(
+                "SELECT id FROM productcategorieen WHERE LOWER(naam) LIKE LOWER(?)",
+                (f'%{cat_name}%',)
+            )
             cat_row = cursor.fetchone()
             if cat_row:
-                try:
-                    cursor.execute(
-                        "INSERT INTO sector_categorie_matching (sector_id, categorie_id) VALUES (?, ?)",
-                        (sector_id, cat_row['id'])
-                    )
-                except sqlite3.IntegrityError:
-                    pass
+                cursor.execute(
+                    """INSERT INTO sector_categorie_matching (sector_id, categorie_id)
+                       VALUES (?, ?)
+                       ON CONFLICT(sector_id, categorie_id) DO NOTHING""",
+                    (sector_id, cat_row['id'])
+                )
 
     conn.commit()
     conn.close()
@@ -255,20 +410,16 @@ def seed_scripts():
         phone_script = _build_phone_script(sector_name, hook)
         mail_script = _build_mail_script(sector_name, hook)
 
-        try:
-            cursor.execute(
-                "INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'telefoon', ?)",
-                (sector_id, phone_script)
-            )
-        except sqlite3.IntegrityError:
-            pass
-        try:
-            cursor.execute(
-                "INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'mail', ?)",
-                (sector_id, mail_script)
-            )
-        except sqlite3.IntegrityError:
-            pass
+        cursor.execute(
+            """INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'telefoon', ?)
+               ON CONFLICT(sector_id, type) DO NOTHING""",
+            (sector_id, phone_script)
+        )
+        cursor.execute(
+            """INSERT INTO scripts (sector_id, type, tekst) VALUES (?, 'mail', ?)
+               ON CONFLICT(sector_id, type) DO NOTHING""",
+            (sector_id, mail_script)
+        )
 
     conn.commit()
     conn.close()
