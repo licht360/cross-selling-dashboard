@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% block title %}{{ klant.klantnaam }} — Cross-Selling{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-person"></i> {{ klant.klantnaam }}</h2>
+    <div>
+        {% set label, color = get_status_badge(klant.status) %}
+        <span class="badge bg-{{ color }} fs-6">{{ label }}</span>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Left column: Client info + Contact log -->
+    <div class="col-lg-7">
+        <!-- Client details form -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-pencil"></i> Klantgegevens</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <input type="hidden" name="action" value="update_klant">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Klantnaam</label>
+                            <input type="text" name="klantnaam" class="form-control"
+                                   value="{{ klant.klantnaam }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Omzet (&euro;)</label>
+                            <input type="number" name="omzet" class="form-control" step="0.01"
+                                   value="{{ klant.omzet or 0 }}">
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Sectoren</label>
+                            <div class="border rounded p-2" style="max-height: 160px; overflow-y: auto;">
+                                {% for sector in sectors %}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="sectoren"
+                                           value="{{ sector.naam }}" id="sector_{{ sector.id }}"
+                                           {% if sector.naam in klant_sectoren %}checked{% endif %}>
+                                    <label class="form-check-label" for="sector_{{ sector.id }}">
+                                        {{ sector.naam|capitalize }}
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Status</label>
+                            <select name="status" class="form-select">
+                                {% for val, label, color in STATUS_OPTIONS %}
+                                <option value="{{ val }}"
+                                    {% if klant.status == val %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Huidige producten</label>
+                        <small class="text-muted d-block mb-1">Producten die de klant nu al afneemt</small>
+                        <textarea name="huidige_producten" class="form-control" rows="2">{{ klant.huidige_producten or '' }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Website URL</label>
+                        <div class="input-group">
+                            <input type="url" name="website_url" class="form-control"
+                                   value="{{ klant.website_url or '' }}"
+                                   placeholder="https://www.voorbeeld.nl">
+                            {% if klant.website_url %}
+                            <a href="{{ klant.website_url if klant.website_url.startswith('http') else 'https://' + klant.website_url }}"
+                               target="_blank" class="btn btn-outline-secondary">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Cross-sell resultaat</label>
+                        <small class="text-muted d-block mb-1">Kabeldraagsystemen besteld na cross-selling</small>
+                        <textarea name="crosssell_resultaat" class="form-control" rows="2">{{ klant.crosssell_resultaat or '' }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Datum laatst benaderd</label>
+                        <input type="date" name="datum_laatst_benaderd" class="form-control"
+                               value="{{ klant.datum_laatst_benaderd or '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Notities</label>
+                        <textarea name="notities" class="form-control" rows="3">{{ klant.notities or '' }}</textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i> Opslaan
+                    </button>
+                </form>
+                <hr>
+                <form method="POST" action="{{ url_for('klant_verwijderen', klant_id=klant.id) }}"
+                      onsubmit="return confirm('Weet u zeker dat u deze klant wilt verwijderen?')">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-trash"></i> Klant verwijderen
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Contact log -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-clock-history"></i> Contactmomenten</h5>
+            </div>
+            <div class="card-body">
+                <!-- Add contact -->
+                <form method="POST" class="mb-3">
+                    <input type="hidden" name="action" value="add_contact">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label">Type</label>
+                            <select name="contact_type" class="form-select form-select-sm">
+                                {% for ct in CONTACT_TYPES %}
+                                <option value="{{ ct }}">{{ ct|capitalize }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label">Notitie</label>
+                            <input type="text" name="contact_notitie" class="form-control form-control-sm"
+                                   placeholder="Korte notitie...">
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-success w-100">
+                                <i class="bi bi-plus"></i> Toevoegen
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                {% if contactmomenten %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead>
+                            <tr>
+                                <th>Datum</th>
+                                <th>Type</th>
+                                <th>Notitie</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cm in contactmomenten %}
+                            <tr>
+                                <td class="text-nowrap">{{ cm.datum[:16] if cm.datum else '—' }}</td>
+                                <td><span class="badge bg-secondary">{{ cm.type|capitalize }}</span></td>
+                                <td>{{ cm.notitie or '—' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">Nog geen contactmomenten geregistreerd.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right column: Profile + Suggested products + Extra categories + Scripts -->
+    <div class="col-lg-5">
+        <!-- Client profile -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-building"></i> Klantprofiel</h5>
+                {% if klant.website_url %}
+                <form method="POST" action="{{ url_for('generate_klant_profiel', klant_id=klant.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-outline-primary"
+                            onclick="this.disabled=true; this.innerHTML='<span class=\'spinner-border spinner-border-sm\'></span> Bezig...'; this.form.submit();">
+                        <i class="bi bi-stars"></i> {% if klant.profiel %}Opnieuw genereren{% else %}Profiel genereren{% endif %}
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if klant.profiel %}
+                <form method="POST" action="{{ url_for('save_klant_profiel', klant_id=klant.id) }}">
+                    <textarea name="profiel" class="form-control mb-2" rows="12" style="font-size: 0.85rem;">{{ klant.profiel }}</textarea>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted">
+                            <i class="bi bi-clock"></i> Gegenereerd: {{ klant.profiel_datum[:16] if klant.profiel_datum else '—' }}
+                        </small>
+                        <button type="submit" class="btn btn-sm btn-primary">
+                            <i class="bi bi-check-lg"></i> Profiel opslaan
+                        </button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="text-muted mb-0">
+                    {% if klant.website_url %}
+                    Nog geen profiel gegenereerd. Klik op "Profiel genereren" om een AI-analyse te starten.
+                    {% else %}
+                    Vul eerst een website URL in bij de klantgegevens om een profiel te kunnen genereren.
+                    {% endif %}
+                </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Suggested categories (from sector matching) -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-box-seam"></i> Gesuggereerde productcategorieën</h5>
+            </div>
+            <div class="card-body">
+                {% if suggested_categories %}
+                <small class="text-muted d-block mb-2">Op basis van sector{% if klant_sectoren|length > 1 %}en{% endif %}: {{ klant_sectoren|join(', ') }}</small>
+                <div class="list-group list-group-flush">
+                    {% for cat in suggested_categories %}
+                    <a href="{{ cat.url }}" target="_blank" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                        {{ cat.naam }}
+                        <span>
+                            {% if cat.aantal_producten %}
+                            <span class="badge bg-secondary rounded-pill">{{ cat.aantal_producten }} producten</span>
+                            {% endif %}
+                            <i class="bi bi-box-arrow-up-right text-muted"></i>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">
+                    {% if klant_sectoren %}
+                    Geen productcategorieën gekoppeld aan de geselecteerde sector(en).
+                    <a href="{{ url_for('instellingen') }}">Configureer matching</a>.
+                    {% else %}
+                    Selecteer een of meer sectoren om suggesties te zien.
+                    {% endif %}
+                </p>
+                {% endif %}
+
+                <!-- Extra categories -->
+                {% if extra_categories %}
+                <hr>
+                <small class="text-muted d-block mb-2">Handmatig toegevoegd:</small>
+                <div class="list-group list-group-flush">
+                    {% for cat in extra_categories %}
+                    <a href="{{ cat.url }}" target="_blank" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center list-group-item-light">
+                        <span><i class="bi bi-pin-angle text-primary"></i> {{ cat.naam }}</span>
+                        <i class="bi bi-box-arrow-up-right text-muted"></i>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Add/edit extra categories -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-plus-circle"></i> Extra productcategorieën</h5>
+            </div>
+            <div class="card-body">
+                <small class="text-muted d-block mb-2">Selecteer handmatig extra categorieën naast de sectorsuggesties</small>
+                <form method="POST">
+                    <input type="hidden" name="action" value="save_extra_categories">
+                    <div class="border rounded p-2 mb-3" style="max-height: 200px; overflow-y: auto;">
+                        {% for cat in all_categories %}
+                        {% if cat.id not in suggested_cat_ids %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="extra_categories"
+                                   value="{{ cat.id }}" id="extra_cat_{{ cat.id }}"
+                                   {% if cat.id in extra_cat_ids %}checked{% endif %}>
+                            <label class="form-check-label" for="extra_cat_{{ cat.id }}">
+                                {{ cat.naam }}
+                            </label>
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="bi bi-check-lg"></i> Extra categorieën opslaan
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Scripts per sector -->
+        {% if scripts_by_sector %}
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-chat-text"></i> Scripts</h5>
+            </div>
+            <div class="card-body">
+                {% for sector_name, scripts in scripts_by_sector.items() %}
+                <div class="{% if not loop.first %}mt-4 pt-3 border-top{% endif %}">
+                    <h6 class="text-uppercase text-muted small mb-3">{{ sector_name|capitalize }}</h6>
+
+                    {% if scripts.get('telefoon') %}
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold"><i class="bi bi-telephone"></i> Telefoonscript</span>
+                            <button class="btn btn-sm btn-outline-secondary copy-btn"
+                                    onclick="copyScript('phoneScript_{{ sector_name }}')">
+                                <i class="bi bi-clipboard"></i> Kopiëren
+                            </button>
+                        </div>
+                        <div class="script-box" id="phoneScript_{{ sector_name }}">{{ scripts['telefoon'] }}</div>
+                    </div>
+                    {% endif %}
+
+                    {% if scripts.get('mail') %}
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold"><i class="bi bi-envelope"></i> Mailscript</span>
+                            <button class="btn btn-sm btn-outline-secondary copy-btn"
+                                    onclick="copyScript('mailScript_{{ sector_name }}')">
+                                <i class="bi bi-clipboard"></i> Kopiëren
+                            </button>
+                        </div>
+                        <div class="script-box" id="mailScript_{{ sector_name }}">{{ scripts['mail'] }}</div>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Meta info -->
+        <div class="card">
+            <div class="card-body text-muted small">
+                <div><strong>Aangemaakt:</strong> {{ klant.datum_aangemaakt or '—' }}</div>
+                <div><strong>Laatst gewijzigd:</strong> {{ klant.datum_gewijzigd or '—' }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mt-3">
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Terug naar dashboard
+    </a>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function copyScript(elementId) {
+    const el = document.getElementById(elementId);
+    const text = el.innerText;
+    navigator.clipboard.writeText(text).then(() => {
+        const btn = el.previousElementSibling.querySelector('.copy-btn') ||
+                    el.parentElement.querySelector('.copy-btn');
+        if (btn) {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check"></i> Gekopieerd!';
+            btn.classList.replace('btn-outline-secondary', 'btn-success');
+            setTimeout(() => {
+                btn.innerHTML = orig;
+                btn.classList.replace('btn-success', 'btn-outline-secondary');
+            }, 2000);
+        }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Klant toevoegen — Cross-Selling{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-person-plus"></i> Klant toevoegen</h2>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Klantnaam <span class="text-danger">*</span></label>
+                            <input type="text" name="klantnaam" class="form-control" required
+                                   placeholder="Bedrijfsnaam">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Omzet (&euro;)</label>
+                            <input type="number" name="omzet" class="form-control" step="0.01"
+                                   value="0" placeholder="0">
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Sectoren</label>
+                            <div class="border rounded p-2" style="max-height: 160px; overflow-y: auto;">
+                                {% for sector in sectors %}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="sectoren"
+                                           value="{{ sector.naam }}" id="sector_{{ sector.id }}">
+                                    <label class="form-check-label" for="sector_{{ sector.id }}">
+                                        {{ sector.naam|capitalize }}
+                                    </label>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <small class="text-muted">Selecteer een of meer sectoren</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Status</label>
+                            <select name="status" class="form-select">
+                                {% for val, label, color in STATUS_OPTIONS %}
+                                <option value="{{ val }}" {% if val == 'niet_benaderd' %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Website URL</label>
+                        <input type="url" name="website_url" class="form-control"
+                               placeholder="https://www.voorbeeld.nl">
+                        <small class="text-muted">Voor het genereren van klantprofielen (optioneel)</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Huidige producten</label>
+                        <small class="text-muted d-block mb-1">Producten die de klant nu al afneemt</small>
+                        <textarea name="huidige_producten" class="form-control" rows="2"
+                                  placeholder="Bijv. LED panelen, inbouwspots..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Notities</label>
+                        <textarea name="notities" class="form-control" rows="3"
+                                  placeholder="Eventuele opmerkingen..."></textarea>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg"></i> Toevoegen
+                        </button>
+                        <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">Annuleren</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

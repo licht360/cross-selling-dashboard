@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Cross-Selling{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-speedometer2"></i> Dashboard</h2>
+
+<!-- Stats -->
+<div class="row mb-4">
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card" style="border-left-color: var(--bs-dark);">
+            <div class="card-body">
+                <div class="text-muted small">Totaal klanten</div>
+                <div class="stat-value">{{ total }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card" style="border-left-color: var(--bs-success);">
+            <div class="card-body">
+                <div class="text-muted small">Totale omzet in scope</div>
+                <div class="stat-value">&euro; {{ "{:,.0f}".format(total_omzet).replace(",", ".") }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="text-muted small mb-2">Status overzicht</div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for val, label, color in STATUS_OPTIONS %}
+                    <a href="{{ url_for('dashboard', status=val, sector=filter_sector) }}"
+                       class="text-decoration-none">
+                        <span class="badge bg-{{ color }} fs-6">
+                            {{ label }} <span class="badge bg-light text-dark">{{ status_counts.get(val, 0) }}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-auto">
+                <label class="form-label">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">Alle statussen</option>
+                    {% for val, label, color in STATUS_OPTIONS %}
+                    <option value="{{ val }}" {% if filter_status == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label">Sector</label>
+                <select name="sector" class="form-select form-select-sm">
+                    <option value="">Alle sectoren</option>
+                    {% for sector in sectors %}
+                    <option value="{{ sector.naam }}" {% if filter_sector == sector.naam %}selected{% endif %}>
+                        {{ sector.naam|capitalize }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="bi bi-funnel"></i> Filteren
+                </button>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-x-circle"></i> Reset
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Table -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        {% set columns = [
+                            ('klantnaam', 'Klantnaam'),
+                            ('omzet', 'Omzet'),
+                            ('sectoren', 'Sectoren'),
+                            ('status', 'Status'),
+                            ('datum_laatst_benaderd', 'Laatst benaderd')
+                        ] %}
+                        {% for col_key, col_label in columns %}
+                        <th>
+                            {% set new_dir = 'desc' if (sort_by == col_key and sort_dir == 'asc') else 'asc' %}
+                            <a href="{{ url_for('dashboard', sort=col_key, dir=new_dir, status=filter_status, sector=filter_sector) }}"
+                               class="sort-link text-white">
+                                {{ col_label }}
+                                {% if sort_by == col_key %}
+                                <i class="bi bi-caret-{{ 'up' if sort_dir == 'asc' else 'down' }}-fill sort-icon active"></i>
+                                {% else %}
+                                <i class="bi bi-caret-down-fill sort-icon"></i>
+                                {% endif %}
+                            </a>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if klanten %}
+                        {% for klant in klanten %}
+                        <tr style="cursor:pointer" onclick="window.location='{{ url_for('klant_detail', klant_id=klant.id) }}'">
+                            <td class="fw-semibold">{{ klant.klantnaam }}</td>
+                            <td>&euro; {{ "{:,.0f}".format(klant.omzet or 0).replace(",", ".") }}</td>
+                            <td>
+                                {% for s in parse_sectoren(klant.sectoren) %}
+                                <span class="badge bg-dark bg-opacity-75">{{ s|capitalize }}</span>
+                                {% endfor %}
+                                {% if not parse_sectoren(klant.sectoren) %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% set label, color = get_status_badge(klant.status) %}
+                                <span class="badge bg-{{ color }}">{{ label }}</span>
+                            </td>
+                            <td>{{ klant.datum_laatst_benaderd or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">
+                                Geen klanten gevonden.
+                                <a href="{{ url_for('klant_nieuw') }}">Voeg een klant toe</a> of
+                                <a href="{{ url_for('import_page') }}">importeer vanuit Excel</a>.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

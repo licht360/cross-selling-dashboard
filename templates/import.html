@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}Import — Cross-Selling{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-upload"></i> Excel Import</h2>
+
+{% if not preview %}
+<!-- Upload form -->
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <p class="text-muted">
+                    Upload een Excel-bestand (.xlsx) met klantgegevens. Het bestand moet minimaal de kolom
+                    <strong>klantnaam</strong> bevatten. Optionele kolommen: <strong>omzet</strong>,
+                    <strong>sectoren</strong> (of <strong>sector</strong>),
+                    <strong>huidige_producten</strong> (of <strong>afgenomen_producten</strong>),
+                    <strong>website_url</strong> (of <strong>website</strong> / <strong>url</strong>).
+                </p>
+                <p class="text-muted">
+                    <i class="bi bi-info-circle"></i> Meerdere sectoren? Gebruik kommagescheiden waarden
+                    (bijv. "industrieel, logistiek").
+                </p>
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="action" value="preview">
+                    <div class="mb-3">
+                        <label class="form-label">Excel bestand</label>
+                        <input type="file" name="file" class="form-control" accept=".xlsx" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-eye"></i> Preview
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><h6 class="mb-0">Verwacht formaat</h6></div>
+            <div class="card-body">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>klantnaam</th>
+                            <th>omzet</th>
+                            <th>sectoren</th>
+                            <th>huidige_producten</th>
+                            <th>website_url</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Bedrijf A</td>
+                            <td>50000</td>
+                            <td>industrieel, logistiek</td>
+                            <td>LED panelen</td>
+                            <td>www.bedrijfa.nl</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<!-- Preview -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Preview import — {{ preview|length }} rij(en)</h5>
+        <a href="{{ url_for('import_page') }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Opnieuw uploaden
+        </a>
+    </div>
+    <div class="card-body">
+        <form method="POST">
+            <input type="hidden" name="action" value="confirm_import">
+
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Klantnaam</th>
+                            <th>Omzet</th>
+                            <th>Sectoren</th>
+                            <th>Huidige producten</th>
+                            <th>Website</th>
+                            <th>Status</th>
+                            <th>Actie</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in preview %}
+                        <tr class="{{ 'table-warning' if row.is_duplicate else '' }}">
+                            <td>
+                                {{ row.klantnaam }}
+                                <input type="hidden" name="klantnaam" value="{{ row.klantnaam }}">
+                            </td>
+                            <td>
+                                &euro; {{ "{:,.0f}".format(row.omzet).replace(",", ".") }}
+                                <input type="hidden" name="omzet" value="{{ row.omzet }}">
+                            </td>
+                            <td>
+                                {% for s in row.sectoren.split(',') if s.strip() %}
+                                <span class="badge bg-dark bg-opacity-75">{{ s.strip()|capitalize }}</span>
+                                {% endfor %}
+                                <input type="hidden" name="sectoren" value="{{ row.sectoren }}">
+                            </td>
+                            <td>
+                                {{ row.huidige_producten }}
+                                <input type="hidden" name="huidige_producten" value="{{ row.huidige_producten }}">
+                            </td>
+                            <td>
+                                {% if row.website_url %}
+                                <small class="text-truncate d-inline-block" style="max-width:120px;">{{ row.website_url }}</small>
+                                {% else %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
+                                <input type="hidden" name="website_url" value="{{ row.website_url }}">
+                            </td>
+                            <td>
+                                <input type="hidden" name="is_duplicate" value="{{ row.is_duplicate }}">
+                                {% if row.is_duplicate %}
+                                <span class="badge bg-warning text-dark">Duplicaat</span>
+                                {% else %}
+                                <span class="badge bg-success">Nieuw</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.is_duplicate %}
+                                <select name="duplicate_action" class="form-select form-select-sm">
+                                    <option value="skip">Overslaan</option>
+                                    <option value="overwrite">Overschrijven</option>
+                                </select>
+                                {% else %}
+                                <span class="text-muted">Toevoegen</span>
+                                <input type="hidden" name="duplicate_action" value="add">
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-check-lg"></i> Importeren
+                </button>
+                <a href="{{ url_for('import_page') }}" class="btn btn-outline-secondary">Annuleren</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

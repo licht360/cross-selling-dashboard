@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}Instellingen — Cross-Selling{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-gear"></i> Instellingen</h2>
+
+<!-- Section A: Product Categories -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-box-seam"></i> A — Productcategorieën</h5>
+    </div>
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <p class="text-muted mb-0">
+                Categorieën worden opgehaald van regoort.nl (BU Kabeldraagsystemen).
+            </p>
+            <form method="POST" action="{{ url_for('refresh_cats') }}">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-arrow-clockwise"></i> Categorieën vernieuwen
+                </button>
+            </form>
+        </div>
+
+        {% if categories %}
+        <div class="table-responsive">
+            <table class="table table-sm table-striped">
+                <thead class="table-light">
+                    <tr>
+                        <th>Categorie</th>
+                        <th>URL</th>
+                        <th>Aantal producten</th>
+                        <th>Opgehaald op</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat in categories %}
+                    <tr>
+                        <td>{{ cat.naam }}</td>
+                        <td>
+                            {% if cat.url %}
+                            <a href="{{ cat.url }}" target="_blank" class="text-truncate d-inline-block" style="max-width:300px;">
+                                {{ cat.url }} <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                            {% endif %}
+                        </td>
+                        <td>{{ cat.aantal_producten if cat.aantal_producten else '—' }}</td>
+                        <td>{{ cat.datum_opgehaald or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-warning mb-0">
+            <i class="bi bi-exclamation-triangle"></i>
+            Geen categorieën beschikbaar. Klik op "Categorieën vernieuwen" om ze op te halen van regoort.nl.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Section B: Sectors & Matching -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-diagram-3"></i> B — Sectoren & Matching</h5>
+    </div>
+    <div class="card-body">
+        <!-- Add sector -->
+        <form method="POST" action="{{ url_for('add_sector') }}" class="mb-4">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Nieuwe sector toevoegen</label>
+                    <input type="text" name="naam" class="form-control" placeholder="Sectornaam" required>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-plus"></i> Toevoegen
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <!-- Sector list with rename/delete -->
+        <h6 class="mb-3">Bestaande sectoren</h6>
+        <div class="row mb-4">
+            {% for sector in sectors %}
+            <div class="col-md-6 col-lg-4 mb-2">
+                <div class="card">
+                    <div class="card-body py-2 px-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong>{{ sector.naam|capitalize }}</strong>
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary" data-bs-toggle="modal"
+                                        data-bs-target="#renameModal{{ sector.id }}">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <form method="POST"
+                                      action="{{ url_for('delete_sector', sector_id=sector.id) }}"
+                                      onsubmit="return confirm('Sector verwijderen?')"
+                                      class="d-inline">
+                                    <button type="submit" class="btn btn-outline-danger">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rename modal -->
+            <div class="modal fade" id="renameModal{{ sector.id }}" tabindex="-1">
+                <div class="modal-dialog modal-sm">
+                    <div class="modal-content">
+                        <form method="POST" action="{{ url_for('rename_sector', sector_id=sector.id) }}">
+                            <div class="modal-header">
+                                <h6 class="modal-title">Sector hernoemen</h6>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <input type="text" name="naam" class="form-control"
+                                       value="{{ sector.naam }}" required>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="submit" class="btn btn-primary btn-sm">Opslaan</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Matching matrix -->
+        {% if categories %}
+        <h6 class="mb-3">Categorie matching per sector</h6>
+        <form method="POST" action="{{ url_for('save_matching') }}">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Categorie</th>
+                            {% for sector in sectors %}
+                            <th class="text-center">{{ sector.naam|capitalize }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cat in categories %}
+                        <tr>
+                            <td>{{ cat.naam }}</td>
+                            {% for sector in sectors %}
+                            <td class="text-center">
+                                <input type="checkbox" class="form-check-input"
+                                       name="sector_{{ sector.id }}" value="{{ cat.id }}"
+                                       {% if cat.id in matching.get(sector.id, []) %}checked{% endif %}>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg"></i> Matching opslaan
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Section C: API Key -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-key"></i> C — Klantprofiel (AI)</h5>
+    </div>
+    <div class="card-body">
+        <p class="text-muted">
+            Configureer de Anthropic API-sleutel voor het genereren van klantprofielen.
+            Profielen worden gegenereerd met Claude Haiku (~€0,003 per profiel).
+        </p>
+        <form method="POST" action="{{ url_for('save_api_key') }}">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-8">
+                    <label class="form-label">Anthropic API-sleutel</label>
+                    <input type="password" name="api_key" class="form-control"
+                           value="{{ api_key or '' }}"
+                           placeholder="sk-ant-api03-...">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i> Opslaan
+                    </button>
+                </div>
+            </div>
+            {% if api_key %}
+            <small class="text-success mt-1 d-block">
+                <i class="bi bi-check-circle"></i> API-sleutel is geconfigureerd
+            </small>
+            {% else %}
+            <small class="text-muted mt-1 d-block">
+                <i class="bi bi-info-circle"></i> Maak een sleutel aan op
+                <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a>
+            </small>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<!-- Section D: Scripts -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-chat-text"></i> D — Scripts</h5>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('save_scripts') }}">
+            <div class="accordion" id="scriptsAccordion">
+                {% for sector in sectors %}
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button"
+                                data-bs-toggle="collapse" data-bs-target="#scripts{{ sector.id }}">
+                            {{ sector.naam|capitalize }}
+                        </button>
+                    </h2>
+                    <div id="scripts{{ sector.id }}" class="accordion-collapse collapse"
+                         data-bs-parent="#scriptsAccordion">
+                        <div class="accordion-body">
+                            <div class="mb-3">
+                                <label class="form-label">
+                                    <i class="bi bi-telephone"></i> Telefoonscript
+                                </label>
+                                <textarea name="script_telefoon_{{ sector.id }}" class="form-control"
+                                          rows="8">{{ scripts.get(sector.id, {}).get('telefoon', '') }}</textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">
+                                    <i class="bi bi-envelope"></i> Mailscript
+                                </label>
+                                <textarea name="script_mail_{{ sector.id }}" class="form-control"
+                                          rows="8">{{ scripts.get(sector.id, {}).get('mail', '') }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-primary mt-3">
+                <i class="bi bi-check-lg"></i> Scripts opslaan
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
