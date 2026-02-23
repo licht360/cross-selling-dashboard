@@ -97,6 +97,16 @@
         <form method="POST">
             <input type="hidden" name="action" value="confirm_import">
 
+            <!-- Importeer-knoppen BOVENAAN -->
+            <div class="d-flex gap-2 mb-3">
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-check-lg"></i> Alles importeren ({{ preview|length }} rijen)
+                </button>
+                <a href="{{ url_for('import_page') }}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x"></i> Annuleren
+                </a>
+            </div>
+
             <div class="table-responsive">
                 <table class="table table-sm table-bordered">
                     <thead class="table-light">
