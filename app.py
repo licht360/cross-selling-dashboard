@@ -69,7 +69,7 @@ def dashboard():
     sort_by = request.args.get('sort', 'klantnaam')
     sort_dir = request.args.get('dir', 'asc')
 
-    allowed_sort = ['klantnaam', 'omzet', 'sectoren', 'status', 'datum_laatst_benaderd']
+    allowed_sort = ['klantnaam', 'cddeb', 'omzet', 'sectoren', 'status', 'datum_laatst_benaderd']
     if sort_by not in allowed_sort:
         sort_by = 'klantnaam'
     if sort_dir not in ('asc', 'desc'):
@@ -131,12 +131,13 @@ def klant_detail(klant_id):
             sectoren_str = format_sectoren(selected_sectors)
 
             conn.execute("""
-                UPDATE klanten SET klantnaam=?, omzet=?, sectoren=?, huidige_producten=?,
+                UPDATE klanten SET klantnaam=?, cddeb=?, omzet=?, sectoren=?, huidige_producten=?,
                 crosssell_resultaat=?, status=?, notities=?, website_url=?,
                 datum_laatst_benaderd=?, datum_gewijzigd=CURRENT_TIMESTAMP
                 WHERE id=?
             """, (
                 request.form['klantnaam'],
+                request.form.get('cddeb', ''),
                 float(request.form.get('omzet', 0) or 0),
                 sectoren_str,
                 request.form.get('huidige_producten', ''),
@@ -270,10 +271,11 @@ def klant_nieuw():
 
         conn = get_db()
         result = conn.execute("""
-            INSERT INTO klanten (klantnaam, omzet, sectoren, huidige_producten, status, notities, website_url)
-            VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+            INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, huidige_producten, status, notities, website_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
         """, (
             request.form['klantnaam'],
+            request.form.get('cddeb', ''),
             float(request.form.get('omzet', 0) or 0),
             sectoren_str,
             request.form.get('huidige_producten', ''),
@@ -359,6 +361,11 @@ def import_page():
                     elif 'afgenomen_producten' in col_map:
                         producten = row[col_map['afgenomen_producten']]
 
+                    # Cddeb column
+                    cddeb = ''
+                    if 'cddeb' in col_map:
+                        cddeb = row[col_map['cddeb']]
+
                     # Website URL column
                     website = ''
                     if 'website_url' in col_map:
@@ -372,6 +379,7 @@ def import_page():
 
                     preview_data.append({
                         'klantnaam': naam,
+                        'cddeb': str(cddeb) if cddeb else '',
                         'omzet': float(omzet) if omzet else 0,
                         'sectoren': str(sector_val) if sector_val else '',
                         'huidige_producten': str(producten) if producten else '',
@@ -396,6 +404,7 @@ def import_page():
             overwritten = 0
 
             names = request.form.getlist('klantnaam')
+            cddebs = request.form.getlist('cddeb')
             omzetten = request.form.getlist('omzet')
             sectoren_list = request.form.getlist('sectoren')
             producten = request.form.getlist('huidige_producten')
@@ -405,6 +414,7 @@ def import_page():
 
             for i in range(len(names)):
                 naam = names[i].strip()
+                cddeb = cddebs[i] if i < len(cddebs) else ''
                 omzet = float(omzetten[i]) if omzetten[i] else 0
                 sectoren_val = sectoren_list[i] if i < len(sectoren_list) else ''
                 prods = producten[i] if i < len(producten) else ''
@@ -415,18 +425,18 @@ def import_page():
                 if is_dup:
                     if dup_action == 'overwrite':
                         conn.execute("""
-                            UPDATE klanten SET omzet=?, sectoren=?, huidige_producten=?,
+                            UPDATE klanten SET cddeb=?, omzet=?, sectoren=?, huidige_producten=?,
                             website_url=?, datum_gewijzigd=CURRENT_TIMESTAMP
                             WHERE LOWER(TRIM(klantnaam)) = ?
-                        """, (omzet, sectoren_val, prods, website, naam.lower().strip()))
+                        """, (cddeb, omzet, sectoren_val, prods, website, naam.lower().strip()))
                         overwritten += 1
                     else:
                         skipped += 1
                 else:
                     conn.execute("""
-                        INSERT INTO klanten (klantnaam, omzet, sectoren, huidige_producten, website_url)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (naam, omzet, sectoren_val, prods, website))
+                        INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, huidige_producten, website_url)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (naam, cddeb, omzet, sectoren_val, prods, website))
                     added += 1
 
             conn.commit()
@@ -453,7 +463,7 @@ def export_page():
         statuses = request.form.getlist('statuses')
 
         query = """
-            SELECT k.klantnaam, k.omzet, k.sectoren, k.status, k.huidige_producten,
+            SELECT k.klantnaam, k.cddeb, k.omzet, k.sectoren, k.status, k.huidige_producten,
                    k.crosssell_resultaat, k.website_url, k.datum_laatst_benaderd, k.notities
             FROM klanten k
         """
@@ -470,7 +480,7 @@ def export_page():
         ws = wb.active
         ws.title = "Klanten Export"
 
-        headers = ['Klantnaam', 'Omzet', 'Sectoren', 'Status', 'Website URL',
+        headers = ['Klantnaam', 'Cddeb', 'Omzet', 'Sectoren', 'Status', 'Website URL',
                     'Gesuggereerde producten', 'Extra producten', 'Huidige producten',
                     'Cross-sell resultaat', 'Datum laatst benaderd', 'Notities']
         ws.append(headers)
@@ -514,6 +524,7 @@ def export_page():
 
             ws.append([
                 klant['klantnaam'],
+                klant['cddeb'] or '',
                 klant['omzet'],
                 klant['sectoren'],
                 status_label,

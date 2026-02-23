@@ -131,6 +131,7 @@ def _init_postgres():
         '''CREATE TABLE IF NOT EXISTS klanten (
             id SERIAL PRIMARY KEY,
             klantnaam TEXT NOT NULL,
+            cddeb TEXT DEFAULT '',
             omzet REAL DEFAULT 0,
             sectoren TEXT DEFAULT '',
             huidige_producten TEXT DEFAULT '',
@@ -201,6 +202,7 @@ def _init_sqlite():
         CREATE TABLE IF NOT EXISTS klanten (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             klantnaam TEXT NOT NULL,
+            cddeb TEXT DEFAULT '',
             omzet REAL DEFAULT 0,
             sectoren TEXT DEFAULT '',
             huidige_producten TEXT DEFAULT '',
@@ -301,6 +303,15 @@ def _init_sqlite():
     except Exception:
         try:
             cursor.execute("ALTER TABLE klanten ADD COLUMN website_url TEXT DEFAULT ''")
+        except Exception:
+            pass
+
+    # Migration: add cddeb if missing
+    try:
+        cursor.execute("SELECT cddeb FROM klanten LIMIT 1")
+    except Exception:
+        try:
+            cursor.execute("ALTER TABLE klanten ADD COLUMN cddeb TEXT DEFAULT ''")
         except Exception:
             pass
 

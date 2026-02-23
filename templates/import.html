@@ -15,6 +15,7 @@
                     <strong>klantnaam</strong> bevatten. Optionele kolommen: <strong>omzet</strong>,
                     <strong>sectoren</strong> (of <strong>sector</strong>),
                     <strong>huidige_producten</strong> (of <strong>afgenomen_producten</strong>),
+                    <strong>cddeb</strong>,
                     <strong>website_url</strong> (of <strong>website</strong> / <strong>url</strong>).
                 </p>
                 <p class="text-muted">
@@ -42,6 +43,7 @@
                     <thead class="table-light">
                         <tr>
                             <th>klantnaam</th>
+                            <th>cddeb</th>
                             <th>omzet</th>
                             <th>sectoren</th>
                             <th>huidige_producten</th>
@@ -51,6 +53,7 @@
                     <tbody>
                         <tr>
                             <td>Bedrijf A</td>
+                            <td>12345</td>
                             <td>50000</td>
                             <td>industrieel, logistiek</td>
                             <td>LED panelen</td>
@@ -81,6 +84,7 @@
                     <thead class="table-light">
                         <tr>
                             <th>Klantnaam</th>
+                            <th>Cddeb</th>
                             <th>Omzet</th>
                             <th>Sectoren</th>
                             <th>Huidige producten</th>
@@ -95,6 +99,10 @@
                             <td>
                                 {{ row.klantnaam }}
                                 <input type="hidden" name="klantnaam" value="{{ row.klantnaam }}">
+                            </td>
+                            <td>
+                                {{ row.cddeb or '—' }}
+                                <input type="hidden" name="cddeb" value="{{ row.cddeb }}">
                             </td>
                             <td>
                                 &euro; {{ "{:,.0f}".format(row.omzet).replace(",", ".") }}

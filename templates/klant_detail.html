@@ -22,12 +22,17 @@
                 <form method="POST">
                     <input type="hidden" name="action" value="update_klant">
                     <div class="row mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-5">
                             <label class="form-label">Klantnaam</label>
                             <input type="text" name="klantnaam" class="form-control"
                                    value="{{ klant.klantnaam }}" required>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-3">
+                            <label class="form-label">Cddeb</label>
+                            <input type="text" name="cddeb" class="form-control"
+                                   value="{{ klant.cddeb or '' }}" placeholder="Debiteurnr.">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label">Omzet (&euro;)</label>
                             <input type="number" name="omzet" class="form-control" step="0.01"
                                    value="{{ klant.omzet or 0 }}">

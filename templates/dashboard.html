@@ -86,6 +86,7 @@
                     <tr>
                         {% set columns = [
                             ('klantnaam', 'Klantnaam'),
+                            ('cddeb', 'Cddeb'),
                             ('omzet', 'Omzet'),
                             ('sectoren', 'Sectoren'),
                             ('status', 'Status'),
@@ -112,6 +113,7 @@
                         {% for klant in klanten %}
                         <tr style="cursor:pointer" onclick="window.location='{{ url_for('klant_detail', klant_id=klant.id) }}'">
                             <td class="fw-semibold">{{ klant.klantnaam }}</td>
+                            <td>{{ klant.cddeb or '—' }}</td>
                             <td>&euro; {{ "{:,.0f}".format(klant.omzet or 0).replace(",", ".") }}</td>
                             <td>
                                 {% for s in parse_sectoren(klant.sectoren) %}
@@ -130,7 +132,7 @@
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
+                            <td colspan="6" class="text-center text-muted py-4">
                                 Geen klanten gevonden.
                                 <a href="{{ url_for('klant_nieuw') }}">Voeg een klant toe</a> of
                                 <a href="{{ url_for('import_page') }}">importeer vanuit Excel</a>.

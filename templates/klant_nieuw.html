@@ -10,12 +10,17 @@
             <div class="card-body">
                 <form method="POST">
                     <div class="row mb-3">
-                        <div class="col-md-6">
+                        <div class="col-md-5">
                             <label class="form-label">Klantnaam <span class="text-danger">*</span></label>
                             <input type="text" name="klantnaam" class="form-control" required
                                    placeholder="Bedrijfsnaam">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-3">
+                            <label class="form-label">Cddeb</label>
+                            <input type="text" name="cddeb" class="form-control"
+                                   placeholder="Debiteurnr.">
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label">Omzet (&euro;)</label>
                             <input type="number" name="omzet" class="form-control" step="0.01"
                                    value="0" placeholder="0">
