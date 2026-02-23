@@ -134,7 +134,7 @@ def _init_postgres():
             cddeb TEXT DEFAULT '',
             omzet REAL DEFAULT 0,
             sectoren TEXT DEFAULT '',
-            huidige_producten TEXT DEFAULT '',
+            meest_verkochte_producten TEXT DEFAULT '',
             crosssell_resultaat TEXT DEFAULT '',
             status TEXT DEFAULT 'niet_benaderd',
             notities TEXT DEFAULT '',
@@ -205,7 +205,7 @@ def _init_sqlite():
             cddeb TEXT DEFAULT '',
             omzet REAL DEFAULT 0,
             sectoren TEXT DEFAULT '',
-            huidige_producten TEXT DEFAULT '',
+            meest_verkochte_producten TEXT DEFAULT '',
             crosssell_resultaat TEXT DEFAULT '',
             status TEXT DEFAULT 'niet_benaderd',
             notities TEXT DEFAULT '',
@@ -281,10 +281,17 @@ def _init_sqlite():
     except Exception:
         pass
 
-    # Migration: rename afgenomen_producten -> huidige_producten
+    # Migration: rename afgenomen_producten -> huidige_producten (old step, kept for chain)
     try:
         cursor.execute("SELECT afgenomen_producten FROM klanten LIMIT 1")
         cursor.execute("ALTER TABLE klanten RENAME COLUMN afgenomen_producten TO huidige_producten")
+    except Exception:
+        pass
+
+    # Migration: rename huidige_producten -> meest_verkochte_producten
+    try:
+        cursor.execute("SELECT huidige_producten FROM klanten LIMIT 1")
+        cursor.execute("ALTER TABLE klanten RENAME COLUMN huidige_producten TO meest_verkochte_producten")
     except Exception:
         pass
 

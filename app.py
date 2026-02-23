@@ -131,7 +131,7 @@ def klant_detail(klant_id):
             sectoren_str = format_sectoren(selected_sectors)
 
             conn.execute("""
-                UPDATE klanten SET klantnaam=?, cddeb=?, omzet=?, sectoren=?, huidige_producten=?,
+                UPDATE klanten SET klantnaam=?, cddeb=?, omzet=?, sectoren=?, meest_verkochte_producten=?,
                 crosssell_resultaat=?, status=?, notities=?, website_url=?,
                 datum_laatst_benaderd=?, datum_gewijzigd=CURRENT_TIMESTAMP
                 WHERE id=?
@@ -140,7 +140,7 @@ def klant_detail(klant_id):
                 request.form.get('cddeb', ''),
                 float(request.form.get('omzet', 0) or 0),
                 sectoren_str,
-                request.form.get('huidige_producten', ''),
+                request.form.get('meest_verkochte_producten', ''),
                 request.form.get('crosssell_resultaat', ''),
                 request.form.get('status', 'niet_benaderd'),
                 request.form.get('notities', ''),
@@ -271,14 +271,14 @@ def klant_nieuw():
 
         conn = get_db()
         result = conn.execute("""
-            INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, huidige_producten, status, notities, website_url)
+            INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, meest_verkochte_producten, status, notities, website_url)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
         """, (
             request.form['klantnaam'],
             request.form.get('cddeb', ''),
             float(request.form.get('omzet', 0) or 0),
             sectoren_str,
-            request.form.get('huidige_producten', ''),
+            request.form.get('meest_verkochte_producten', ''),
             request.form.get('status', 'niet_benaderd'),
             request.form.get('notities', ''),
             request.form.get('website_url', '')
@@ -307,8 +307,18 @@ def klant_verwijderen(klant_id):
 
 # --- IMPORT ---
 
+@app.route('/import/jaar/opslaan', methods=['POST'])
+def import_jaar_opslaan():
+    jaar = request.form.get('importjaar', '').strip()
+    if jaar.isdigit() and len(jaar) == 4:
+        set_setting('importjaar', jaar)
+    return redirect(url_for('import_page'))
+
+
 @app.route('/import', methods=['GET', 'POST'])
 def import_page():
+    importjaar = get_setting('importjaar', str(datetime.now().year - 1))
+
     if request.method == 'POST':
         action = request.form.get('action', '')
 
@@ -323,17 +333,32 @@ def import_page():
                 ws = wb.active
 
                 headers = [cell.value for cell in ws[1] if cell.value]
-                headers_lower = [h.lower().strip() if h else '' for h in headers]
-
-                required = ['klantnaam']
-                for req in required:
-                    if req not in headers_lower:
-                        flash(f'Verplichte kolom ontbreekt: {req}', 'danger')
-                        return redirect(url_for('import_page'))
+                headers_lower = [str(h).lower().strip() if h else '' for h in headers]
 
                 col_map = {}
                 for i, h in enumerate(headers_lower):
                     col_map[h] = i
+
+                # Verplichte kolommen controleren
+                for req in ['klantnaam', 'cddeb']:
+                    if req not in col_map:
+                        flash(f'Verplichte kolom ontbreekt: "{req}"', 'danger')
+                        return redirect(url_for('import_page'))
+
+                # Zoek omzet-kolom (omzet of omzet_YYYY)
+                def find_col(base, col_map):
+                    if base in col_map:
+                        return col_map[base]
+                    for key in col_map:
+                        if key.startswith(base + '_'):
+                            return col_map[key]
+                    return None
+
+                omzet_idx = find_col('omzet', col_map)
+                producten_idx = find_col('meest_verkochte_producten', col_map)
+                # Achterwaartse compatibiliteit
+                if producten_idx is None:
+                    producten_idx = find_col('huidige_producten', col_map) or find_col('afgenomen_producten', col_map)
 
                 preview_data = []
                 conn = get_db()
@@ -342,48 +367,36 @@ def import_page():
                     existing_names.add(row['klantnaam'].lower().strip())
 
                 for row in ws.iter_rows(min_row=2, values_only=True):
-                    if not row or not row[col_map.get('klantnaam', 0)]:
+                    if not row or not row[col_map['klantnaam']]:
                         continue
                     naam = str(row[col_map['klantnaam']]).strip()
-                    omzet = row[col_map.get('omzet', -1)] if 'omzet' in col_map else 0
+                    if not naam:
+                        continue
 
-                    # Support both old 'sector' and new 'sectoren' column names
+                    cddeb = str(row[col_map['cddeb']]) if row[col_map['cddeb']] else ''
+                    omzet = float(row[omzet_idx]) if omzet_idx is not None and row[omzet_idx] else 0
+                    producten = str(row[producten_idx]) if producten_idx is not None and row[producten_idx] else ''
+
                     sector_val = ''
                     if 'sectoren' in col_map:
                         sector_val = row[col_map['sectoren']]
                     elif 'sector' in col_map:
                         sector_val = row[col_map['sector']]
 
-                    # Support both old and new product column names
-                    producten = ''
-                    if 'huidige_producten' in col_map:
-                        producten = row[col_map['huidige_producten']]
-                    elif 'afgenomen_producten' in col_map:
-                        producten = row[col_map['afgenomen_producten']]
-
-                    # Cddeb column
-                    cddeb = ''
-                    if 'cddeb' in col_map:
-                        cddeb = row[col_map['cddeb']]
-
-                    # Website URL column
                     website = ''
-                    if 'website_url' in col_map:
-                        website = row[col_map['website_url']]
-                    elif 'website' in col_map:
-                        website = row[col_map['website']]
-                    elif 'url' in col_map:
-                        website = row[col_map['url']]
+                    for wkey in ['website_url', 'website', 'url']:
+                        if wkey in col_map and row[col_map[wkey]]:
+                            website = str(row[col_map[wkey]])
+                            break
 
                     is_duplicate = naam.lower().strip() in existing_names
-
                     preview_data.append({
                         'klantnaam': naam,
-                        'cddeb': str(cddeb) if cddeb else '',
-                        'omzet': float(omzet) if omzet else 0,
+                        'cddeb': cddeb,
+                        'omzet': omzet,
                         'sectoren': str(sector_val) if sector_val else '',
-                        'huidige_producten': str(producten) if producten else '',
-                        'website_url': str(website) if website else '',
+                        'meest_verkochte_producten': producten,
+                        'website_url': website,
                         'is_duplicate': is_duplicate,
                     })
 
@@ -391,7 +404,8 @@ def import_page():
                 wb.close()
 
                 sectors = get_sectors()
-                return render_template('import.html', preview=preview_data, sectors=sectors)
+                return render_template('import.html', preview=preview_data,
+                                       sectors=sectors, importjaar=importjaar)
 
             except Exception as e:
                 flash(f'Fout bij het lezen van het bestand: {str(e)}', 'danger')
@@ -407,10 +421,10 @@ def import_page():
             cddebs = request.form.getlist('cddeb')
             omzetten = request.form.getlist('omzet')
             sectoren_list = request.form.getlist('sectoren')
-            producten = request.form.getlist('huidige_producten')
+            producten = request.form.getlist('meest_verkochte_producten')
             websites = request.form.getlist('website_url')
             duplicates = request.form.getlist('is_duplicate')
-            actions = request.form.getlist('duplicate_action')
+            actions_list = request.form.getlist('duplicate_action')
 
             for i in range(len(names)):
                 naam = names[i].strip()
@@ -420,12 +434,12 @@ def import_page():
                 prods = producten[i] if i < len(producten) else ''
                 website = websites[i] if i < len(websites) else ''
                 is_dup = duplicates[i] == 'True' if i < len(duplicates) else False
-                dup_action = actions[i] if i < len(actions) else 'skip'
+                dup_action = actions_list[i] if i < len(actions_list) else 'skip'
 
                 if is_dup:
                     if dup_action == 'overwrite':
                         conn.execute("""
-                            UPDATE klanten SET cddeb=?, omzet=?, sectoren=?, huidige_producten=?,
+                            UPDATE klanten SET cddeb=?, omzet=?, sectoren=?, meest_verkochte_producten=?,
                             website_url=?, datum_gewijzigd=CURRENT_TIMESTAMP
                             WHERE LOWER(TRIM(klantnaam)) = ?
                         """, (cddeb, omzet, sectoren_val, prods, website, naam.lower().strip()))
@@ -434,7 +448,7 @@ def import_page():
                         skipped += 1
                 else:
                     conn.execute("""
-                        INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, huidige_producten, website_url)
+                        INSERT INTO klanten (klantnaam, cddeb, omzet, sectoren, meest_verkochte_producten, website_url)
                         VALUES (?, ?, ?, ?, ?, ?)
                     """, (naam, cddeb, omzet, sectoren_val, prods, website))
                     added += 1
@@ -451,7 +465,7 @@ def import_page():
             return redirect(url_for('dashboard'))
 
     sectors = get_sectors()
-    return render_template('import.html', preview=None, sectors=sectors)
+    return render_template('import.html', preview=None, sectors=sectors, importjaar=importjaar)
 
 
 # --- EXPORT ---
@@ -463,7 +477,7 @@ def export_page():
         statuses = request.form.getlist('statuses')
 
         query = """
-            SELECT k.klantnaam, k.cddeb, k.omzet, k.sectoren, k.status, k.huidige_producten,
+            SELECT k.klantnaam, k.cddeb, k.omzet, k.sectoren, k.status, k.meest_verkochte_producten,
                    k.crosssell_resultaat, k.website_url, k.datum_laatst_benaderd, k.notities
             FROM klanten k
         """
@@ -476,13 +490,16 @@ def export_page():
         query += " ORDER BY k.klantnaam"
         klanten = conn.execute(query, params).fetchall()
 
+        exportjaar = get_setting('importjaar', str(datetime.now().year - 1))
+
         wb = Workbook()
         ws = wb.active
         ws.title = "Klanten Export"
 
-        headers = ['Klantnaam', 'Cddeb', 'Omzet', 'Sectoren', 'Status', 'Website URL',
-                    'Gesuggereerde producten', 'Extra producten', 'Huidige producten',
-                    'Cross-sell resultaat', 'Datum laatst benaderd', 'Notities']
+        headers = ['klantnaam', 'cddeb', f'omzet_{exportjaar}', 'sectoren', 'status',
+                   'website_url', 'gesuggereerde_producten', 'extra_producten',
+                   f'meest_verkochte_producten_{exportjaar}',
+                   'crosssell_resultaat', 'datum_laatst_benaderd', 'notities']
         ws.append(headers)
 
         for col in range(1, len(headers) + 1):
@@ -531,7 +548,7 @@ def export_page():
                 klant['website_url'] or '',
                 ', '.join(suggested),
                 ', '.join(extra),
-                klant['huidige_producten'],
+                klant['meest_verkochte_producten'],
                 klant['crosssell_resultaat'],
                 klant['datum_laatst_benaderd'] or '',
                 klant['notities'],
@@ -556,7 +573,8 @@ def export_page():
         return send_file(output, as_attachment=True, download_name=filename,
                          mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
-    return render_template('export.html')
+    exportjaar = get_setting('importjaar', str(datetime.now().year - 1))
+    return render_template('export.html', exportjaar=exportjaar)
 
 
 # --- SETTINGS ---

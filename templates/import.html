@@ -2,25 +2,36 @@
 {% block title %}Import — Cross-Selling{% endblock %}
 
 {% block content %}
-<h2 class="mb-4"><i class="bi bi-upload"></i> Excel Import</h2>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-upload"></i> Excel Import</h2>
+    <!-- Jaar-instelling -->
+    <form method="POST" action="{{ url_for('import_jaar_opslaan') }}" class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 text-muted small">Jaar:</label>
+        <input type="number" name="importjaar" class="form-control form-control-sm"
+               style="width:90px" value="{{ importjaar }}" min="2000" max="2099">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-check"></i> Opslaan
+        </button>
+    </form>
+</div>
 
 {% if not preview %}
 <!-- Upload form -->
 <div class="row">
-    <div class="col-lg-8">
+    <div class="col-lg-7">
         <div class="card">
             <div class="card-body">
                 <p class="text-muted">
-                    Upload een Excel-bestand (.xlsx) met klantgegevens. Het bestand moet minimaal de kolom
-                    <strong>klantnaam</strong> bevatten. Optionele kolommen: <strong>omzet</strong>,
-                    <strong>sectoren</strong> (of <strong>sector</strong>),
-                    <strong>huidige_producten</strong> (of <strong>afgenomen_producten</strong>),
-                    <strong>cddeb</strong>,
-                    <strong>website_url</strong> (of <strong>website</strong> / <strong>url</strong>).
+                    Upload een Excel-bestand (.xlsx) met klantgegevens.
+                    Verplichte kolommen: <strong class="text-danger">cddeb</strong>, <strong class="text-danger">klantnaam</strong>.
+                    Optionele kolommen: <strong>website_url</strong>, <strong>sectoren</strong>,
+                    <strong>omzet_{{ importjaar }}</strong>,
+                    <strong>meest_verkochte_producten_{{ importjaar }}</strong>.
                 </p>
-                <p class="text-muted">
+                <p class="text-muted mb-3">
                     <i class="bi bi-info-circle"></i> Meerdere sectoren? Gebruik kommagescheiden waarden
-                    (bijv. "industrieel, logistiek").
+                    (bijv. "industrieel, logistiek"). De kolommen omzet en meest_verkochte_producten
+                    worden ook herkend <em>zonder</em> jaar-suffix.
                 </p>
                 <form method="POST" enctype="multipart/form-data">
                     <input type="hidden" name="action" value="preview">
@@ -35,32 +46,39 @@
             </div>
         </div>
     </div>
-    <div class="col-lg-4">
+    <div class="col-lg-5">
         <div class="card">
-            <div class="card-header"><h6 class="mb-0">Verwacht formaat</h6></div>
-            <div class="card-body">
-                <table class="table table-sm table-bordered mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>klantnaam</th>
-                            <th>cddeb</th>
-                            <th>omzet</th>
-                            <th>sectoren</th>
-                            <th>huidige_producten</th>
-                            <th>website_url</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Bedrijf A</td>
-                            <td>12345</td>
-                            <td>50000</td>
-                            <td>industrieel, logistiek</td>
-                            <td>LED panelen</td>
-                            <td>www.bedrijfa.nl</td>
-                        </tr>
-                    </tbody>
-                </table>
+            <div class="card-header">
+                <h6 class="mb-0">Verwacht formaat (jaar: {{ importjaar }})</h6>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0" style="font-size:0.8rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-danger">cddeb <i class="bi bi-asterisk" style="font-size:0.6rem;"></i></th>
+                                <th class="text-danger">klantnaam <i class="bi bi-asterisk" style="font-size:0.6rem;"></i></th>
+                                <th>website_url</th>
+                                <th>sectoren</th>
+                                <th>omzet_{{ importjaar }}</th>
+                                <th>meest_verkochte_producten_{{ importjaar }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>12345</td>
+                                <td>Bedrijf A</td>
+                                <td>www.bedrijfa.nl</td>
+                                <td>industrieel</td>
+                                <td>50000</td>
+                                <td>LED panelen</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-2">
+                    <small class="text-muted"><i class="bi bi-asterisk text-danger" style="font-size:0.6rem;"></i> = verplicht</small>
+                </div>
             </div>
         </div>
     </div>
@@ -83,11 +101,11 @@
                 <table class="table table-sm table-bordered">
                     <thead class="table-light">
                         <tr>
-                            <th>Klantnaam</th>
                             <th>Cddeb</th>
-                            <th>Omzet</th>
+                            <th>Klantnaam</th>
+                            <th>Omzet {{ importjaar }}</th>
                             <th>Sectoren</th>
-                            <th>Huidige producten</th>
+                            <th>Meest verkochte producten {{ importjaar }}</th>
                             <th>Website</th>
                             <th>Status</th>
                             <th>Actie</th>
@@ -97,12 +115,12 @@
                         {% for row in preview %}
                         <tr class="{{ 'table-warning' if row.is_duplicate else '' }}">
                             <td>
-                                {{ row.klantnaam }}
-                                <input type="hidden" name="klantnaam" value="{{ row.klantnaam }}">
-                            </td>
-                            <td>
                                 {{ row.cddeb or '—' }}
                                 <input type="hidden" name="cddeb" value="{{ row.cddeb }}">
+                            </td>
+                            <td>
+                                {{ row.klantnaam }}
+                                <input type="hidden" name="klantnaam" value="{{ row.klantnaam }}">
                             </td>
                             <td>
                                 &euro; {{ "{:,.0f}".format(row.omzet).replace(",", ".") }}
@@ -115,12 +133,12 @@
                                 <input type="hidden" name="sectoren" value="{{ row.sectoren }}">
                             </td>
                             <td>
-                                {{ row.huidige_producten }}
-                                <input type="hidden" name="huidige_producten" value="{{ row.huidige_producten }}">
+                                {{ row.meest_verkochte_producten or '—' }}
+                                <input type="hidden" name="meest_verkochte_producten" value="{{ row.meest_verkochte_producten }}">
                             </td>
                             <td>
                                 {% if row.website_url %}
-                                <small class="text-truncate d-inline-block" style="max-width:120px;">{{ row.website_url }}</small>
+                                <small class="text-truncate d-inline-block" style="max-width:100px;">{{ row.website_url }}</small>
                                 {% else %}
                                 <span class="text-muted">—</span>
                                 {% endif %}
